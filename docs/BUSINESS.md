@@ -5,7 +5,9 @@ Owner: ........
 Steps 1 and 2 of the method. Two sources of numbers, never mixed: **[sim]** is the course simulation
 (`world/sim.py`, run by `packaged_app/experiments/courier_schedule_test.py`, 8 days x 5 seeds, about 21,000
 orders per schedule); **[hist]** is the order history (`world/data/customers.json`, 33,364 orders, run by
-`packaged_app/experiments/complaints_vs_late.py`). Details and dates: `docs/DECISIONS.md`, "Our numbers".
+`packaged_app/experiments/complaints_vs_late.py`); **[sim, backtest]** is the rolling backtest in the simulation
+(`packaged_app/experiments/courier_backtest.py`, 4 weeks, 3 seeds). Details and dates: `docs/DECISIONS.md`, "Our
+numbers".
 
 ## The pain
 
@@ -42,45 +44,60 @@ orders per schedule); **[hist]** is the order history (`world/data/customers.jso
 | Guardrail 2 | courier-hours paid per day (3 stores) | 390 [sim schedule] | at most +10% (429) |
 
 - **Our first test (hand schedule):** 13.2% to **2.4%** late, 27.5% to **2.9%** in the evening, with
-  **393 courier-hours instead of 390** [sim]. It breaks guardrail 1 at lunch (12:00 4.5%, 13:00 6.0%).
-- **Why the 2.4% is not proof yet.** We drew that schedule knowing the orders it is tested on. The honest test is
-  a **rolling backtest** (S6 temporal split): plan week N+1 with only weeks 1 to N, replay week N+1 in the
-  simulation, roll over four weeks. We expect worse than 2.4%.
+  **393 courier-hours instead of 390** [sim]. It breaks guardrail 1 at lunch (12:00 4.5%, 13:00 6.0%). And it is
+  not a test: we drew that schedule knowing the orders it is tested on.
+- **The honest test, done (2 Dec):** a **rolling backtest** (S6 temporal split) in the simulation: plan each of
+  4 weeks using only the weeks before it, replay that week, 3 seeds, 561 orders a day [sim, backtest]:
+
+| Schedule | Late | Lunch | Evening | S1 | S2 | S3 | Courier-hours/day |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Today, flat | 11.1% | 0.3% | 24.9% | 3.8% | 12.2% | 15.4% | 390 |
+| Hand schedule | 2.7% | **6.3%** | 3.0% | 3.0% | 4.1% | 1.3% | 393 |
+| Seasonal naive, utilisation 0.6 | 4.5% | 1.6% | 6.6% | **6.4%** | **5.9%** | 2.1% | 353 |
+| **Model, utilisation 0.6 (what we ship)** | **2.3%** | **0.3%** | **4.5%** | **2.8%** | **3.1%** | **1.2%** | **354** |
+
+  The model meets the target and both guardrails: under 5% overall, in the evening and in every store, lunch as
+  good as today, and **fewer courier-hours than today**. The hand schedule breaks lunch; the naive breaks S1 and S2.
 - **The gate, set in advance:** a forecast model ships only if it beats the *seasonal naive* (same day and hour
-  last week) on every store, at lunch and in the evening, on that backtest. Otherwise the naive ships.
+  last week) on every store, at lunch and in the evening. On the backtest its error is 20.1% against 27.5% (WAPE;
+  evening 16.5% against 22.0%); the product checks the gate again every night on the last two weeks.
+- **With real shifts** (3 to 6 hours, D4), the product's plan for tomorrow: 11.6% → 1.9% late, 26.1% → 3.7% in
+  the evening, **362 courier-hours** instead of 390 [sim, product page]. Shifts cost only 2 hours more than the
+  hourly curve (360).
 - **In production:** a held-out comparison. One store keeps the flat schedule for two weeks while the two others
   use the plan; then swap. Same weeks, same weather, so the difference is the plan.
 
 ## The value line
 
-In words: **complaints avoided x cost of a complaint + customers kept x value of a customer − extra
-courier-hours x cost of an hour.**
+In words: **courier-hours saved x cost of an hour + complaints avoided x cost of a complaint + customers kept x
+value of a customer.**
 
-The surprise: our first schedule **does not buy more hours, it moves them**. 30 couriers x 13 hours = 390
-courier-hours today; 21 couriers x 8 hours + 45 x 5 hours = 393 with ours (+0.8%). Being on time does not cost
-40% more here; it costs 3 hours a day.
+The surprise of the backtest: being on time does **not** cost more hours. Today's flat rule wastes couriers in
+the afternoon (0.0-0.1% late at 15:00-16:00 [sim]) and misses them in the evening; the plan moves them, and the
+forecast lets it cut where orders are low.
 
 | Assumption | Value | Source |
 | --- | --- | --- |
-| Orders per day, 3 stores | about 525 | [sim] 21,000 orders / 40 simulated days |
-| Late deliveries avoided per day | about 57 (13.2% → 2.4%) | [sim], hand schedule; backtest will lower it |
+| Orders per day, 3 stores | 561 | [sim, backtest] |
+| Courier-hours per day | 390 today → 354 (hourly curve) → about 362 with shifts | [sim, backtest] and product page; we use **28 saved** |
+| Late deliveries avoided per day | 49.5 (11.1% → 2.3%) | [sim, backtest] |
 | Complaints avoided per late delivery avoided | 0.112 (12.6% − 1.4%) | [hist] |
-| Complaints avoided per day | about 6.4 | 57 x 0.112 |
-| Cost of a complaint | 8 EUR (a voucher) | assumed: the course template's coupon example; we have no Popote data |
+| Complaints avoided per day | 5.5 | 49.5 x 0.112 |
 | Cost of a courier-hour | 16 EUR | assumed: French minimum wage 12.31 EUR gross per hour since 1 June 2026 (service-public.gouv.fr / info.gouv.fr, read 2 Dec 2026), plus about 30% employer charges (assumed) |
-| Extra courier-hours per day | 3 (hourly curve) | [sim] schedules; **shifts will add more**, see below |
+| Cost of a complaint | 8 EUR (a voucher) | assumed: the course template's coupon example; we have no Popote data |
 | Average basket | 34.3 EUR | [hist] |
 
-- **Per day, complaints only:** 6.4 x 8 EUR = 51 EUR saved, against 3 h x 16 EUR = 48 EUR spent. Roughly even
-  on complaints alone. **The money is in the customers kept** (not counted: we have no churn number per late
-  delivery yet; one customer kept a month is several baskets at 34.3 EUR).
-- **Shifts cost more than the curve.** Nobody works 18:00 to 19:00 alone. Shifts of 3 to 6 hours (assumption)
-  cover the evening peak but leave people on duty before and after it. The extra courier-hours of the shift plan
-  replace the "3" above; to be computed by the shift step (D4, set covering).
-- **Wrong by half:** halve the late deliveries avoided (the backtest may give 6-7% instead of 2.4%): 3.2
-  complaints a day, 26 EUR, against 48 EUR. **It does not pay on complaints alone.** It pays only if late
-  deliveries make customers leave. What we would need to prove first: the share of customers who stop ordering
-  after a late delivery, against after an on-time one ([hist], same script, one more line).
+- **Per day:** 28 h x 16 EUR = 448 EUR of courier-hours saved, plus 5.5 x 8 EUR = 44 EUR of complaints: **about
+  490 EUR a day, about 15,000 EUR a month** for 3 stores. Not counted: customers kept (no churn number per late
+  delivery yet), which only adds.
+- **Its cost:** the cloud is about 1 EUR a month (`CLOUD.md`); the real cost is change: evening shifts instead of
+  all-day ones, agreed with the couriers.
+- **Wrong by half:** halve the hours saved (14 h: 224 EUR) and halve the complaints avoided (22 EUR): still
+  **about 250 EUR a day**. Even with **zero** hours saved, it pays on complaints alone, because it costs nothing
+  extra. What would break it: if the simulation's evening is wrong (real couriers slower, real peaks sharper),
+  the plan would need more couriers. That is what the held-out store tests first.
+- **Careful:** these are simulation numbers. The order of magnitude (fewer late, about the same hours) is what we
+  defend; the euros depend on two assumptions we could not measure (the hour, the complaint).
 
 ## Risks
 

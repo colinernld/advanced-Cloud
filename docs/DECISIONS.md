@@ -71,23 +71,57 @@ means delivered after the promised time: `took > promised` in the history script
 simulation, where the promise is 30 min.
 We have no data on courier pay, the cost of a complaint or the margin: any euro figure will be an assumption.
 
-### Module 2: ........
+### Module 2: demand forecast and the planner (rolling backtest, then the product)
 
-| What we measured | Before | After | Where and how | Date |
+Where and how: `packaged_app/experiments/courier_backtest.py` (output saved next to it in
+`courier_backtest_output.txt`), run 2 Dec. The simulation replayed for 85 days with plenty of couriers to get the
+demand; days 56 to 83 (4 weeks) planned one week at a time using only the weeks before it, then replayed with each
+schedule; 3 seeds, 561 orders a day. Couriers = forecast orders x hours per delivery (out and back) / target
+utilisation, at least 2 per store (Little's law, D3).
+
+| What we measured | Before (flat, today) | After (model, util 0.6) | Where and how | Date |
 | --- | --- | --- | --- | --- |
-|  |  |  |  |  |
+| Late deliveries, all hours | 11.1% | 2.3% | backtest table | 2 Dec |
+| Late at lunch (12h-13h) | 0.3% | 0.3% | same | 2 Dec |
+| Late in the evening (18h-21h) | 24.9% | 4.5% | same | 2 Dec |
+| Late per store S1 / S2 / S3 | 3.8% / 12.2% / 15.4% | 2.8% / 3.1% / 1.2% | same | 2 Dec |
+| Courier-hours per day (hourly curve) | 390 | 354 | same | 2 Dec |
+| Couriers on duty at the peak (3 stores) | 30 | 47 | same | 2 Dec |
+| Forecast error, WAPE, all hours | naive 27.5% | model 20.1% | same, "Forecast error" | 2 Dec |
+| Forecast error, WAPE, evening | naive 22.0% | model 16.5% | same | 2 Dec |
 
-What surprised us: ........
+The other schedules of the same backtest, for the decisions:
+
+| Schedule | Late | Lunch | Evening | S1 | S2 | S3 | Courier-h/day |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| hand (first test) | 2.7% | 6.3% | 3.0% | 3.0% | 4.1% | 1.3% | 393 |
+| naive, util 0.5 / 0.6 / 0.7 | 2.5% / 4.5% / 8.8% | 0.8% / 1.6% / 4.2% | 4.1% / 6.6% / 12.9% | 3.4% / 6.4% / 11.3% | 3.5% / 5.9% / 11.2% | 1.1% / 2.1% / 5.1% | 419 / 353 / 306 |
+| model, util 0.5 / 0.6 / 0.7 | 1.4% / 2.3% / 4.7% | 0.1% / 0.3% / 0.6% | 3.0% / 4.5% / 8.8% | 1.8% / 2.8% / 6.4% | 1.9% / 3.1% / 6.0% | 0.8% / 1.2% / 2.4% | 421 / 354 / 307 |
+| oracle (true orders), util 0.5 / 0.6 / 0.7 | 1.5% / 1.8% / 2.8% | 0.2% / 0.3% / 0.6% | 3.0% / 3.6% / 5.5% | 1.8% / 2.3% / 3.5% | 2.0% / 2.4% / 3.6% | 0.8% / 1.0% / 1.7% | 421 / 355 / 307 |
+
+What surprised us: (1) being on time does not need more couriers: the model at 0.6 is better than today
+everywhere with 36 fewer courier-hours a day, because today's afternoon is overstaffed. (2) The hand schedule
+that looked so good (2.4%, then 2.7% here) breaks lunch (6.3%): it was drawn knowing the orders. (3) At 0.6 the
+model is close to the oracle (2.3% vs 1.8%): most of what is left is randomness, not forecast error.
+Limit: the simulation has the same demand every weekday; real Popote has weekdays, weather and events.
 
 ### The whole product
 
+`packaged_app/` (one box, `planner`). Measured on 2 Dec with the same code and pinned packages, run with uvicorn
+outside Docker (Docker Hub was not reachable from our test machine; to measure again with `docker stats`).
+
 | What we measured | Value | Where and how | Date |
 | --- | --- | --- | --- |
-| memory of all boxes at rest (`docker stats`) |  |  |  |
-| one request end to end (the main one of your product) |  |  |  |
-| under a surge (Control Room Traffic panel, x5 or x20) |  |  |  |
+| memory of the box at rest | about 245 MB | process RSS after the first job | 2 Dec |
+| the whole nightly job (ingest → publish) | 2.3 s (history from the shipped snapshot); about 80 s if it must replay the 6 weeks | `seconds` in `/api/plan` | 2 Dec |
+| one request end to end (`GET /api/plan`) | about 1 ms | `curl -w %{time_total}`, 5 calls | 2 Dec |
+| tomorrow's plan, replayed in the simulation (3 seeds) | late 11.6% → 1.9%, evening 26.1% → 3.7%, courier-hours 390 → 362 | planner page, top | 2 Dec |
+| shifts vs hourly curve | 362 vs 360 courier-hours, 89 shifts a day | planner page, store cards | 2 Dec |
+| the three drills | each one publishes the fallback, flagged, in under 30 s | page buttons | 2 Dec |
 
-Which box is the first to suffer, and how did you see it? ........
+Which box is the first to suffer, and how did you see it? The job's check step (replaying tomorrow in the
+simulation, 3 seeds) is the slowest part of the job; the ingest is slow only without the snapshot (80 s). Nothing
+suffers under page traffic at our scale (1 ms per request).
 
 ---
 
@@ -134,8 +168,9 @@ only what is known at 20:00 the evening before) replaces it only if it wins on a
 (3) A deep model first: more effort, and the literature on this kind of hourly demand favours boosted trees on
 lags and calendar features as the strong baseline.
 
-**Our number.** To fill from the backtest: one table, flat / naive / model / hand, with late % overall, lunch,
-evening, per store, and courier-hours. Expected: worse than 2.4%.
+**Our number.** Module 2 tables: WAPE 27.5% (naive) against 20.1% (model), evening 22.0% against 16.5%. At the
+same margin (0.6) the naive leaves S1 at 6.4% and S2 at 5.9% late, the model 2.8% and 3.1%. In the product, the
+gate runs every night on the last two weeks: the model wins in all 5 groups (S1, S2, S3, lunch, evening).
 
 **What breaks first.** An unusual day (match, strike, rain, holiday): last week's pattern is wrong. Seen in the
 daily forecast error per store and hour (OPERATIONS, "What ages").
@@ -150,28 +185,69 @@ borrow from the others), retrained weekly; the backtest runs in the nightly pipe
 Date and session: 2 Dec.
 
 **The decision.** Couriers needed in an hour = forecast orders per hour x hours per delivery (pick-up, ride out
-and back, measured every night from yesterday's deliveries), plus a margin for randomness: the square-root
-staffing rule, couriers = load + β x √load, with β chosen on the backtest so that late stays under 5%.
+and back, measured every night from yesterday's deliveries); then a margin for randomness: couriers on duty =
+load / u, with the target utilisation u = 0.6 chosen on the backtest so that late stays under 5% everywhere.
 
 **The options we dropped.** (1) A fixed ratio (one courier per N orders): ignores that delivery times change with
 the store and the hour. (2) No margin (couriers = load): with random arrivals, a queue forms as soon as couriers
-are fully busy, which is exactly today's evening. (3) Erlang C exactly: more precise, kept as a benchmark to
-compare with the square-root rule in the simulation.
+are fully busy, which is exactly today's evening. (3) Erlang C or the square-root staffing rule (load + β√load):
+better founded for queues, kept as the next benchmark; a single utilisation knob was simpler to choose on the
+backtest and already meets the target.
 
-**Our number.** At 20h today, 10 couriers per store and 10.6 min of wait [sim] mean the load is close to or above
-10 couriers: that is where the margin is missing. To measure: hours per delivery per store and hour in the
-simulation, then check that load + margin gives under 5% late on the backtest.
+**Our number.** Hours per delivery, out and back, measured in the simulation: S1 0.35 h, S2 0.39 h, S3 0.34 h.
+In the product we used a utilisation target (couriers = load / u) rather than the square-root rule, and chose u
+on the backtest: 0.5 is safest (1.4% late) but costs 421 courier-hours; 0.7 is cheapest (307) but the evening
+goes to 8.8%; **0.6 meets the 5% target everywhere at 354** (Module 2 table). The square-root rule stays as the
+benchmark to try next.
 
 **What breaks first.** A longer delivery time (rain, traffic) raises the load with the same orders: the plan is
 short even if the forecast is right. Seen in "wait for a free courier" rising before late % does.
 
-**With ten times more customers.** The square-root rule gets cheaper per order as load grows (the margin grows
+**With ten times more customers.** Switch to the square-root rule: it gets cheaper per order as load grows (the margin grows
 as √load), so larger stores need proportionally fewer spare couriers.
 
 ---
 
-### D4 · (to come) From an hourly need to shifts a manager can staff
+### D4 · Shifts of 3 to 6 hours, chosen by a set-covering program
 
-Shifts of 3 to 6 hours (assumption) covering the hourly need at minimum courier-hours: a small set-covering
-program (PuLP or OR-Tools). It will cost more than the hourly curve; the extra courier-hours go into
-BUSINESS.md, "The value line".
+Date and session: 2 Dec, after the PLAN.md feedback.
+
+**The decision.** The hourly need of each store becomes shifts of 3 to 6 hours (an assumption on what a courier
+contract allows), with the fewest courier-hours that still cover every hour: an integer program (set covering)
+solved with scipy's MILP solver (HiGHS), in `packaged_app/planner/shifts.py`.
+
+**The options we dropped.** (1) Publish the hourly curve: nobody works 18:00 to 19:00 alone, a manager cannot
+staff it. (2) Two fixed shifts a day (11-17, 17-24): simple, but it puts the lunch need on the whole afternoon and
+pays the same idle hours as today. (3) PuLP or OR-Tools: same model, one more dependency; scipy is already there
+through scikit-learn.
+
+**Our number.** Whole product table: 362 courier-hours with shifts against 360 for the hourly curve (+2), 89
+shifts a day for 3 stores.
+
+**What breaks first.** The rule "3 to 6 hours" is ours, not Popote's: with a minimum of 7 hours, the cost would
+rise. Seen in the shift courier-hours moving away from the curve's.
+
+**With ten times more customers.** The program stays tiny (38 possible shifts per store); the real problem becomes who
+works which shift (names, contracts, fairness): a staffing module, outside the planner.
+
+---
+
+### D5 · One box, the job and the page together, the history as a shipped snapshot
+
+Date and session: 2 Dec.
+
+**The decision.** The product is one container: the nightly job runs in a thread of the page's process, and the
+six weeks of orders are a snapshot file built once from the simulation.
+
+**The options we dropped.** (1) Reuse the course Control Room: its panels would all say "not built yet" (our
+service is not one of its services), a confusing demo. (2) The S2 Postgres and pipeline: the real path, but the
+shop's database has no six weeks of hourly orders; replaying the simulation gives them in 80 s. (3) A separate
+job container: cleaner (it is how we would run it in the cloud, `CLOUD.md`), but one more box on localhost.
+
+**Our number.** Whole product table: the job takes 2.3 s with the snapshot, 80 s without; 245 MB of memory.
+
+**What breaks first.** Two copies of the box would both run the 20:00 job. Seen in two plans published at the same
+minute in `/api/runs`.
+
+**With ten times more customers.** Split the job out (a Cloud Run job, scheduled) and read the orders from the
+warehouse; the page only reads the published plan.

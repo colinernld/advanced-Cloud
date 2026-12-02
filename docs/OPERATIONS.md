@@ -13,10 +13,10 @@ day, the store manager watches the plan against reality.
 | Number | Why it matters | Where we read it | Normal value |
 | --- | --- | --- | --- |
 | Late deliveries (after the promised time), per store and per hour | the business metric (BUSINESS.md) | Control Room, broken promises per zone | under 5% every hour, every store |
-| Forecast error per store and hour (yesterday's forecast against yesterday's orders) | the model's quality | daily report written by the pipeline | to set on the backtest (weighted error of the naive is the bar) |
+| Forecast error per store and hour (yesterday's forecast against yesterday's orders) | the model's quality | daily report written by the pipeline | about 20% WAPE (backtest: model 20.1%); the bar is the naive, 27.5% |
 | Wait for a free courier at the evening peak | the first sign the evening is understaffed, before lateness | Control Room, Orders panel | under 2 min at 20:00 (today 10.6 min [sim]) |
 | Nightly job: success, finish time, rows loaded per store | the plan depends on it | orchestrator log | success before 19:30, 3 stores present |
-| Courier-hours planned per day, and the cost | the guardrail on spending | the published plan | about 390 to 430 per day for 3 stores |
+| Courier-hours planned per day, and the cost | the guardrail on spending | the published plan | about 350 to 370 per day for 3 stores (today 390) |
 | Plan source (model, naive, fallback) and model version | who made tomorrow's plan | the plan header in the Control Room | "model vX" most days |
 
 ## Our promise
@@ -56,7 +56,8 @@ Two more drills we prepare for the oral:
 
 - **The bar, set in advance:** it must beat the seasonal naive (same day and hour last week) on the rolling
   backtest (train on weeks 1 to N, replay week N+1, four weeks), **on every store, at lunch and in the evening**,
-  and must not raise courier-hours by more than 10%.
+  and must not raise courier-hours by more than 10%. The product checks this gate every night on the last two
+  weeks (planner page, "The gate").
 - **How it reaches customers:** shadow first (it plans every evening, nobody follows it, we compare with the
   plan in use for one week), then one store for one week, then all. Going back = setting the plan source back to
   the previous version, one line in the config; the previous forecast is kept versioned.
