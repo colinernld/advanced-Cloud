@@ -42,8 +42,19 @@
   .stores { display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); margin-bottom:18px; }
   .bar { display:inline-block; height:9px; background:#9db4e8; border-radius:2px; vertical-align:middle; }
   .bar.need { background:#14213d; }
-  .shifts { margin-top:10px; font-size:13px; color:var(--muted); }
-  .shifts b { color:var(--ink); }
+  .summary { margin-bottom:18px; border-left:5px solid #2563eb; }
+  .summary p { margin:0; font-size:17px; line-height:1.55; }
+  h3.sect { font-size:18px; margin:6px 0 12px; }
+  .storehead { font-size:15px; margin-bottom:6px; }
+  .chart { width:100%; height:auto; display:block; }
+  .chart .v { font-size:13px; text-anchor:middle; fill:#14213d; font-weight:600; }
+  .chart .h { font-size:12px; text-anchor:middle; fill:#5c6779; }
+  .chart .today { font-size:13px; text-anchor:end; fill:#c2410c; font-weight:600; }
+  table.shifts { margin-top:12px; }
+  table.shifts td, table.shifts th { text-align:left; }
+  details.tech { margin-top:8px; }
+  details.tech > summary { cursor:pointer; font-weight:650; padding:12px 16px; background:#fff; border:1px solid var(--line);
+    border-radius:10px; }
   .ok { color:var(--ok); font-weight:650; } .ko { color:var(--bad); font-weight:650; }
   .muted { color:var(--muted); }
   .two { display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr)); margin-bottom:18px; }
@@ -70,31 +81,39 @@
 <main>
   <div class="flag" id="flag"></div>
 
+  <div class="card summary"><h2>Tomorrow at a glance</h2><p id="summary">…</p></div>
+
   <div class="row">
-    <div class="card"><h2>Plan</h2><div id="source" class="kpi">…</div><div class="note" id="version"></div></div>
+    <div class="card"><h2>Plan source</h2><div id="source" class="kpi">…</div><div class="note" id="version"></div></div>
     <div class="card"><h2>Late deliveries</h2><div class="kpi" id="late">…</div>
-      <div class="note">tomorrow replayed in the simulation: today's flat schedule → this plan</div></div>
+      <div class="note">today's rule (10 per store, all day) → this plan, tomorrow replayed in the simulation</div></div>
     <div class="card"><h2>Late 18:00–22:00</h2><div class="kpi" id="evening">…</div>
       <div class="note">the evening peak, where orders waited for a courier</div></div>
-    <div class="card"><h2>Courier-hours per day</h2><div class="kpi" id="hours">…</div>
-      <div class="note">3 stores, shifts of 3 to 6 hours</div></div>
+    <div class="card"><h2>Hours paid per day</h2><div class="kpi" id="hours">…</div>
+      <div class="note">courier-hours, 3 stores</div></div>
   </div>
 
+  <h3 class="sect">Who to call tomorrow, store by store</h3>
   <div class="stores" id="stores"></div>
 
-  <div class="two">
-    <div class="card"><h2>Tonight's job</h2><table id="steps"></table>
-      <h2 style="margin-top:16px">Data tests</h2><table id="tests"></table></div>
-    <div class="card"><h2>The gate: model against seasonal naive</h2><table id="gate"></table>
-      <div class="note">Forecast error (WAPE, lower is better) on the last two weeks, each week forecast only from
-        the weeks before it. The model ships only if it wins in every row; otherwise the naive ships.</div></div>
-  </div>
-
-  <div class="card" style="margin-bottom:18px"><h2>The honest backtest (4 weeks, rolling, in the simulation)</h2>
-    <table id="backtest"></table>
-    <div class="note" id="btnote"></div></div>
-
-  <div class="card"><h2>Last runs</h2><table id="runs"></table></div>
+  <details class="tech">
+    <summary>How this plan was made (for the data team): the job, the data tests, the gate, the backtest</summary>
+    <div class="two" style="margin-top:14px">
+      <div class="card"><h2>Tonight's job</h2><table id="steps"></table>
+        <h2 style="margin-top:16px">Data tests</h2><table id="tests"></table></div>
+      <div class="card"><h2>The gate: model against seasonal naive</h2><table id="gate"></table>
+        <div class="note">Forecast error (WAPE, lower is better) on the last two weeks, each week forecast only from
+          the weeks before it. The model ships only if it wins in every row; otherwise the naive ships.</div></div>
+    </div>
+    <div class="card" style="margin-bottom:18px"><h2>Hour by hour: forecast, couriers needed, couriers on duty</h2>
+      <table id="hourly"></table>
+      <div class="note">Needed = forecast orders × hours per delivery ÷ 60% (Little's law, a margin for randomness).
+        On duty = with the shifts; it can be one more than needed, because a shift lasts at least 3 hours.</div></div>
+    <div class="card" style="margin-bottom:18px"><h2>The honest backtest (4 weeks, rolling, in the simulation)</h2>
+      <table id="backtest"></table>
+      <div class="note" id="btnote"></div></div>
+    <div class="card"><h2>Last runs</h2><table id="runs"></table></div>
+  </details>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -126,16 +145,47 @@ async function load() {
   $("evening").innerHTML = arrow(c.flat.evening, c.plan.evening, pct);
   $("hours").innerHTML = arrow(c.courier_hours.flat, c.courier_hours.plan);
 
-  $("stores").innerHTML = Object.entries(p.stores).map(([st, s]) => {
-    const hrs = Object.keys(s.need);
-    const rows = hrs.map(h => `<tr><td>${h}:00</td><td>${p.forecast[st][h]}</td><td>${s.need[h]}</td>
-      <td>${s.on_duty[h]}</td></tr>`).join("");
-    const sh = s.shifts.map(x => `<b>${x.count}</b> × ${x.start}:00–${x.end}:00`).join(" · ");
-    return `<div class="card"><h2>Store ${st} · ${s.courier_hours} courier-hours ·
-      late ${pct(c.flat[st])} → ${pct(c.plan[st])}</h2>
-      <table><tr><th>hour</th><th>orders (forecast)</th><th>couriers needed</th><th>on duty</th></tr>
-      ${rows}</table><div class="shifts">Shifts: ${sh}</div></div>`;
+  const stores = Object.entries(p.stores);
+  const people = s => s.shifts.reduce((n, x) => n + x.count, 0);
+  const totalPeople = stores.reduce((n, [, s]) => n + people(s), 0);
+  const big = stores.map(([st, s]) => [st, s]).sort((a, b) => b[1].courier_hours - a[1].courier_hours)[0];
+  const lo = Math.min(...[14, 15, 16].map(h => big[1].on_duty[h]));
+  const hi = Math.max(...[18, 19, 20, 21].map(h => big[1].on_duty[h]));
+  $("summary").innerHTML = `Tomorrow, the 3 stores need <b>${totalPeople} couriers</b> on shifts of 3 to 6 hours,
+    <b>${c.courier_hours.plan} hours</b> in all (today ${c.courier_hours.flat}). <b>Fewer in the afternoon, more in the
+    evening</b>: store ${big[0]} goes from ${lo} couriers at 15:00 to ${hi} at 20:00, where today it has 10 all day.
+    Expected late deliveries: <b>${pct(c.plan.all)}</b> (today ${pct(c.flat.all)}).`;
+
+  $("stores").innerHTML = stores.map(([st, s]) => {
+    const hrs = Object.keys(s.on_duty).map(Number);
+    const top = Math.max(12, ...hrs.map(h => s.on_duty[h])) + 2;
+    const W = 520, H = 210, base = 170, bw = 30, gap = 9, x0 = 14;
+    const y = v => base - v * (base - 24) / top;
+    const bars = hrs.map((h, i) => {
+      const v = s.on_duty[h], x = x0 + i * (bw + gap);
+      return `<rect x="${x}" y="${y(v)}" width="${bw}" height="${base - y(v)}" rx="4"
+        fill="${v > 10 ? "#2563eb" : "#93b4f4"}"/>
+        <text x="${x + bw / 2}" y="${y(v) - 6}" class="v">${v}</text>
+        <text x="${x + bw / 2}" y="${base + 20}" class="h">${h}h</text>`;
+    }).join("");
+    const line = `<line x1="${x0 - 6}" x2="${x0 + hrs.length * (bw + gap)}" y1="${y(10)}" y2="${y(10)}"
+      stroke="#c2410c" stroke-width="2" stroke-dasharray="6 5"/>
+      <text x="${x0 + hrs.length * (bw + gap) - 2}" y="${y(10) - 7}" class="today">today: 10</text>`;
+    const shiftRows = s.shifts.map(x => `<tr><td>${x.start}:00 → ${x.end === 24 ? "midnight" : x.end + ":00"}</td>
+      <td>${x.end - x.start} h</td><td><b>${x.count}</b> courier${x.count > 1 ? "s" : ""}</td></tr>`).join("");
+    return `<div class="card"><h2>Store ${st}</h2>
+      <div class="storehead"><b>${people(s)} couriers</b> to call · ${s.courier_hours} hours ·
+        late ${pct(c.flat[st])} → <span class="good">${pct(c.plan[st])}</span></div>
+      <svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Couriers on duty per hour, store ${st}">
+        ${bars}${line}</svg>
+      <div class="note">Couriers on duty each hour tomorrow. Dashed line: today's rule, 10 all day.</div>
+      <table class="shifts"><tr><th>Shift</th><th>Length</th><th>Who to call</th></tr>${shiftRows}</table></div>`;
   }).join("");
+
+  $("hourly").innerHTML = `<tr><th>hour</th>${stores.map(([st]) =>
+    `<th>${st} orders</th><th>${st} needed</th><th>${st} on duty</th>`).join("")}</tr>` +
+    Object.keys(p.stores.S1.need).map(h => `<tr><td>${h}:00</td>${stores.map(([st, s]) =>
+    `<td>${p.forecast[st][h]}</td><td>${s.need[h]}</td><td>${s.on_duty[h]}</td>`).join("")}</tr>`).join("");
 
   $("steps").innerHTML = p.steps.map(s => `<tr><td>${s.step}</td><td class="${s.ok ? "ok" : "ko"}">
     ${s.ok ? "ok" : "stopped"}</td><td style="text-align:left;white-space:normal">${s.detail}</td></tr>`).join("");
