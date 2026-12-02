@@ -1,0 +1,68 @@
+seed 1: demand run...
+seed 1: flat (today)
+seed 1: hand (first test)
+seed 1: naive forecast, util 0.5
+seed 1: naive forecast, util 0.6
+seed 1: naive forecast, util 0.7
+seed 1: model forecast, util 0.5
+seed 1: model forecast, util 0.6
+seed 1: model forecast, util 0.7
+seed 1: oracle forecast, util 0.5
+seed 1: oracle forecast, util 0.6
+seed 1: oracle forecast, util 0.7
+seed 2: demand run...
+seed 2: flat (today)
+seed 2: hand (first test)
+seed 2: naive forecast, util 0.5
+seed 2: naive forecast, util 0.6
+seed 2: naive forecast, util 0.7
+seed 2: model forecast, util 0.5
+seed 2: model forecast, util 0.6
+seed 2: model forecast, util 0.7
+seed 2: oracle forecast, util 0.5
+seed 2: oracle forecast, util 0.6
+seed 2: oracle forecast, util 0.7
+seed 3: demand run...
+seed 3: flat (today)
+seed 3: hand (first test)
+seed 3: naive forecast, util 0.5
+seed 3: naive forecast, util 0.6
+seed 3: naive forecast, util 0.7
+seed 3: model forecast, util 0.5
+seed 3: model forecast, util 0.6
+seed 3: model forecast, util 0.7
+seed 3: oracle forecast, util 0.5
+seed 3: oracle forecast, util 0.6
+seed 3: oracle forecast, util 0.7
+
+Test: days 56 to 83 of the simulation, 3 seed(s); 561 orders a day. Late = over 30 min.
+
+schedule                             late  lunch  evening     S1    S2    S3  courier-h/day  peak
+flat (today)                        11.1%   0.3%    24.9%   3.8% 12.2% 15.4%            390    30
+hand (first test)                    2.7%   6.3%     3.0%   3.0%  4.1%  1.3%            393    45
+naive forecast, util 0.5             2.5%   0.8%     4.1%   3.4%  3.5%  1.1%            419    60
+naive forecast, util 0.6             4.5%   1.6%     6.6%   6.4%  5.9%  2.1%            353    54
+naive forecast, util 0.7             8.8%   4.2%    12.9%  11.3% 11.2%  5.1%            306    46
+model forecast, util 0.5             1.4%   0.1%     3.0%   1.8%  1.9%  0.8%            421    57
+model forecast, util 0.6             2.3%   0.3%     4.5%   2.8%  3.1%  1.2%            354    47
+model forecast, util 0.7             4.7%   0.6%     8.8%   6.4%  6.0%  2.4%            307    41
+oracle forecast, util 0.5            1.5%   0.2%     3.0%   1.8%  2.0%  0.8%            421    61
+oracle forecast, util 0.6            1.8%   0.3%     3.6%   2.3%  2.4%  1.0%            355    52
+oracle forecast, util 0.7            2.8%   0.6%     5.5%   3.5%  3.6%  1.7%            307    44
+
+Forecast error (WAPE = sum of absolute errors / sum of orders; lower is better):
+  naive  all hours  27.5%   evening  22.0%
+  model  all hours  20.1%   evening  16.5%
+
+Cost and complaints against the flat schedule (price of an hour = an assumption, to source):
+  hand (first test)                      +3 courier-h/day, +47.4 late avoided/day, +5.3 complaints avoided/day -> break-even: a complaint must cost  0.6 x the price of a courier-hour
+  naive forecast, util 0.5              +29 courier-h/day, +48.3 late avoided/day, +5.4 complaints avoided/day -> break-even: a complaint must cost  5.4 x the price of a courier-hour
+  naive forecast, util 0.6              -37 courier-h/day, +37.0 late avoided/day, +4.1 complaints avoided/day -> break-even: cheaper and fewer late
+  naive forecast, util 0.7              -84 courier-h/day, +12.9 late avoided/day, +1.4 complaints avoided/day -> break-even: cheaper and fewer late
+  model forecast, util 0.5              +31 courier-h/day, +54.4 late avoided/day, +6.1 complaints avoided/day -> break-even: a complaint must cost  5.1 x the price of a courier-hour
+  model forecast, util 0.6              -36 courier-h/day, +49.5 late avoided/day, +5.5 complaints avoided/day -> break-even: cheaper and fewer late
+  model forecast, util 0.7              -83 courier-h/day, +36.0 late avoided/day, +4.0 complaints avoided/day -> break-even: cheaper and fewer late
+  oracle forecast, util 0.5             +31 courier-h/day, +54.1 late avoided/day, +6.1 complaints avoided/day -> break-even: a complaint must cost  5.1 x the price of a courier-hour
+  oracle forecast, util 0.6             -35 courier-h/day, +52.2 late avoided/day, +5.8 complaints avoided/day -> break-even: cheaper and fewer late
+  oracle forecast, util 0.7             -83 courier-h/day, +46.6 late avoided/day, +5.2 complaints avoided/day -> break-even: cheaper and fewer late
+  (561 orders a day; complaint rate 12.6% if late, 1.4% if on time)

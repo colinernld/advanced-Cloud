@@ -1,54 +1,10 @@
-# packaged_app: your product, one command
+# Popote · Courier planner
 
-This folder is your product. It holds **one `docker-compose.yml`** that reuses the lab services you picked, the
-service folders it builds, and **this README**, rewritten for your product (the part below the line). The owner of
-`packaged_app/` keeps it working and leads the demo at the oral.
+Group: 8   Owner of `packaged_app/`: ........   Modules: hourly order data and data tests (S2) · demand forecast
+(ML) · planner checked in the simulation (S3)
 
-## How to build it (read, then delete this part)
-
-1. **Start from a lab.** Copy `lab7/` (every module in one compose file, the Control Room included) or the lab of
-   your main module into `packaged_app/`. Copy `world/` next to it, at the root of your repository, and
-   `platform/hub/` if you keep the Control Room: the compose file reads them as `../world` and `../platform/hub`,
-   so with this layout no path changes.
-2. **Keep only what your product needs.** In `docker-compose.yml`, delete the service blocks you don't use (and
-   their folders). Always delete `notebook` (the lab notebook is not part of a product) and `churn-cloud` (Thomas's
-   demo). Delete any `depends_on:` line that names a service you removed, and in `hub` the `..._URL` lines of the
-   modules you dropped (their panel then says "not built yet"). Delete the lab files you don't need either:
-   `play.ipynb`, `nb_helpers.py`, `ANSWERS.md`, `PREP.md`, `MERGE.md`.
-3. **One command, no flags.** If your product uses the chatbot, remove `profiles: [chat]` from `llm` and `talk` so
-   they start with everything else, and say in the README that `sh get_model.sh` comes first (it downloads the
-   1.1 GB model once). The command is then `docker compose up -d --build --wait`, or a `start.sh` that does it.
-4. **Check the paths and the ports.** `docker compose config` (in `packaged_app/`) prints the whole file with every
-   path resolved: it fails if a folder is missing. The ports the labs publish, all on `127.0.0.1` only:
-
-   | Box | Port | Box | Port |
-   | --- | --- | --- | --- |
-   | hub (Control Room) | 8000 | find | 8006 |
-   | churn | 8001 | legacy | 8010 |
-   | route | 8002 | minio (S3 API, console) | 8020, 8021 |
-   | notify | 8003 | postgres | 8040 |
-   | orders | 8004 | llm | 8050 |
-   | talk | 8005 | | |
-
-   Keep a port only if the browser needs it: everything else stays private on the compose network,
-   where the boxes call each other by name (`http://route:8002`). That is the public and private of your
-   `ARCHITECTURE.md`.
-5. **Test it the way it will be tested.** Clone your repository into a new folder, `cd packaged_app`, run your one command,
-   open what your README says, try your three things, then `docker compose down -v`. Fix what failed, or write it
-   down below.
-
-**How it's tested.** You send the repository the day of the oral; it's run on another laptop (Docker Desktop, nothing else running): a fresh clone
-of your repository, `cd packaged_app`, the one command of your README, the address it gives, the three things to
-try, in that order. Nothing else is read to start it. A README that says honestly what doesn't work costs less
-than a product that fails without warning.
-
----
-
-# (Your product's name)
-
-Group: ........   Owner of `packaged_app/`: ........   Modules: ........ (2 or 3)
-
-(One sentence: who uses it, and for what.)
+Every evening, the operations manager gets tomorrow's couriers on duty for each dark store, hour by hour, as
+shifts a manager can staff, from a forecast of orders per store and per hour.
 
 ## Start it (one command)
 
@@ -57,25 +13,48 @@ cd packaged_app
 docker compose up -d --build --wait
 ```
 
-(If you use the chatbot: `sh get_model.sh` first, once.) It takes about ........ minutes the first time
-(measured on ........).
+The first build downloads Python packages (numpy, scipy, scikit-learn, about 200 MB): a few minutes the first
+time, depending on the network. Then the first plan is ready a few seconds after the box starts (2.3 s for the
+whole job, measured on 2 Dec).
 
 ## Open
 
-- http://localhost:8000 (........)
+- http://localhost:8007 (the planner page: tomorrow's plan, its source, the shifts, tonight's job, the data tests,
+  the gate, the backtest)
 
 ## Three things to try
 
-1. ........ (e.g. "ask the chat where order L-0117 is")
-2. ........ (e.g. "stop route: `docker compose stop route`, and watch the queue in the Orders panel")
-3. ........
+1. **Read tomorrow's plan.** Top of the page: late deliveries 11.6% → 1.9% and 26.1% → 3.7% in the evening when
+   tomorrow is replayed in the simulation, with 362 courier-hours instead of 390. Each store card shows the
+   forecast, the couriers needed, the couriers on duty and the shifts (e.g. "5 × 19:00–24:00").
+2. **Drill: the forecast job fails at night.** Click **Job fails at night**. The plan becomes **Fallback,
+   flagged** (orange banner): last week's orders for the same day, no model. Then **Orders arrive half** (the
+   input data test stops the plan) and **Forecast ×3** (the output test holds it). Click **Run the job now** to
+   go back to the model plan.
+3. **Check why the model ships.** "The gate": on the last two weeks, the model beats the seasonal naive for every
+   store, at lunch and in the evening. "The honest backtest": 4 weeks, rolling, in the simulation; the line in
+   bold is the one we ship (model, utilisation 0.6).
+
+The same through the API: `curl localhost:8007/api/plan`, `curl -X POST "localhost:8007/api/run?drill=job_fails"`.
+
+## What's inside
+
+- `docker-compose.yml`: one box, `planner`, on port 8007 (127.0.0.1 only). It mounts `../world` (the course world,
+  unchanged) read-only and keeps the published plans in the volume `planner-data`.
+- `planner/`: `pipeline.py` (the nightly job), `shifts.py` (the set-covering program), `simworld.py` (the course
+  simulation driven by a plan), `app.py` (the API and the 20:00 schedule), `static/index.html` (the page).
+- `experiments/`: the scripts behind every number in `docs/DECISIONS.md`, with the full backtest output.
 
 ## What doesn't work yet
 
-- ........
+- The orders come from the course simulation (six weeks replayed once, shipped as a snapshot), not from the shop
+  database: the nightly copy from Postgres (S2 pipeline) is described in `docs/ARCHITECTURE.md`, not built.
+- The plan is not shown in the course Control Room: the planner has its own page.
+- No courier names, contracts or breaks: the shifts say how many people, not who (a staffing module, at ×10).
+- The job always plans the same "tomorrow" (day 42 of the replayed history); the date does not move with real time.
 
 ## Stop it
 
 ```bash
-docker compose down        # docker compose down -v also deletes the volumes
+docker compose down        # docker compose down -v also deletes the volume (the published plans)
 ```

@@ -1,0 +1,35 @@
+# Popote · Courier planner. One command:  docker compose up -d --build --wait   (then open http://localhost:8007)
+# Stop:  docker compose down   (docker compose down -v also deletes the plans in the volume planner-data)
+#
+#   planner (8007)  the nightly job + the planner page: orders per store and hour -> data tests -> forecast
+#                   (model vs seasonal naive, gated) -> couriers (Little's law) -> shifts -> check in the
+#                   simulation -> plan published at 20:00, with its model version; fallback flagged
+#
+# One box: the course Control Room (hub) is left out, its panels would all say "not built yet" (our services are
+# not its services). The port is open on this laptop only (127.0.0.1).
+# The world (city, customers, simulation) lives in ../world, mounted read-only.
+name: popote-planner
+
+x-env: &paris
+  TZ: Europe/Paris
+
+services:
+  planner:
+    build: ./planner
+    environment:
+      <<: *paris
+      PLAN_AT: "20:00"          # when the nightly job publishes tomorrow's plan
+      TARGET_UTIL: "0.6"        # the margin knob, chosen on the backtest (DECISIONS.md D3)
+    volumes:
+      - ../world:/world:ro
+      - planner-data:/data      # the warehouse snapshot and every published plan
+    ports:
+      - "127.0.0.1:${PLANNER_PORT:-8007}:8007"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8007/health')"]
+      start_period: 60s
+      start_interval: 1s
+      interval: 30s
+
+volumes:
+  planner-data:

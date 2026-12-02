@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Popote · Courier planner</title>
+<style>
+  :root { --ink:#14213d; --muted:#5c6779; --line:#e3e7ee; --bg:#f6f8fb; --card:#fff;
+          --ok:#1b7f4b; --okbg:#e5f5ec; --warn:#b45309; --warnbg:#fff4e0; --bad:#b42318; --badbg:#fdecea;
+          --blue:#1d4ed8; --bluebg:#e8efff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         color:var(--ink); background:var(--bg); }
+  header { background:var(--ink); color:#fff; padding:18px 28px; display:flex; align-items:center; gap:16px;
+           flex-wrap:wrap; }
+  header h1 { margin:0; font-size:19px; font-weight:650; }
+  header .sub { color:#b9c3d6; font-size:13px; }
+  main { max-width:1180px; margin:0 auto; padding:22px 28px 60px; }
+  .row { display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); margin-bottom:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 10px; }
+  .kpi { font-size:28px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .kpi small { font-size:13px; color:var(--muted); font-weight:500; }
+  .arrow { color:var(--muted); margin:0 6px; font-weight:400; }
+  .good { color:var(--ok); } .badtxt { color:var(--bad); }
+  .badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:650; }
+  .b-model { background:var(--okbg); color:var(--ok); }
+  .b-naive { background:var(--bluebg); color:var(--blue); }
+  .b-fallback { background:var(--warnbg); color:var(--warn); }
+  .flag { background:var(--warnbg); border:1px solid #f3c77b; color:#7a3e00; padding:12px 16px; border-radius:10px;
+          margin-bottom:18px; display:none; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:8px; padding:7px 12px;
+           cursor:pointer; color:var(--ink); }
+  button.primary { background:#3b82f6; color:#fff; border-color:#3b82f6; font-weight:600; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-left:auto; }
+  .actions span { color:#b9c3d6; font-size:12px; }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+  th, td { padding:5px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  th { font-size:12px; color:var(--muted); font-weight:600; }
+  .stores { display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); margin-bottom:18px; }
+  .bar { display:inline-block; height:9px; background:#9db4e8; border-radius:2px; vertical-align:middle; }
+  .bar.need { background:#14213d; }
+  .shifts { margin-top:10px; font-size:13px; color:var(--muted); }
+  .shifts b { color:var(--ink); }
+  .ok { color:var(--ok); font-weight:650; } .ko { color:var(--bad); font-weight:650; }
+  .muted { color:var(--muted); }
+  .two { display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr)); margin-bottom:18px; }
+  .note { font-size:12px; color:var(--muted); margin-top:8px; }
+  #status { font-size:12px; color:#b9c3d6; }
+  tr.hl td { background:#f1f6ff; font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Popote · Courier planner</h1>
+    <div class="sub">Couriers on duty per dark store and per hour, for tomorrow · published every evening at 20:00</div>
+  </div>
+  <div class="actions">
+    <span id="status"></span>
+    <button class="primary" onclick="run()">Run the job now</button>
+    <span>Drills:</span>
+    <button onclick="run('job_fails')">Job fails at night</button>
+    <button onclick="run('half_orders')">Orders arrive half</button>
+    <button onclick="run('forecast_x3')">Forecast ×3</button>
+  </div>
+</header>
+<main>
+  <div class="flag" id="flag"></div>
+
+  <div class="row">
+    <div class="card"><h2>Plan</h2><div id="source" class="kpi">…</div><div class="note" id="version"></div></div>
+    <div class="card"><h2>Late deliveries</h2><div class="kpi" id="late">…</div>
+      <div class="note">tomorrow replayed in the simulation: today's flat schedule → this plan</div></div>
+    <div class="card"><h2>Late 18:00–22:00</h2><div class="kpi" id="evening">…</div>
+      <div class="note">the evening peak, where orders waited for a courier</div></div>
+    <div class="card"><h2>Courier-hours per day</h2><div class="kpi" id="hours">…</div>
+      <div class="note">3 stores, shifts of 3 to 6 hours</div></div>
+  </div>
+
+  <div class="stores" id="stores"></div>
+
+  <div class="two">
+    <div class="card"><h2>Tonight's job</h2><table id="steps"></table>
+      <h2 style="margin-top:16px">Data tests</h2><table id="tests"></table></div>
+    <div class="card"><h2>The gate: model against seasonal naive</h2><table id="gate"></table>
+      <div class="note">Forecast error (WAPE, lower is better) on the last two weeks, each week forecast only from
+        the weeks before it. The model ships only if it wins in every row; otherwise the naive ships.</div></div>
+  </div>
+
+  <div class="card" style="margin-bottom:18px"><h2>The honest backtest (4 weeks, rolling, in the simulation)</h2>
+    <table id="backtest"></table>
+    <div class="note" id="btnote"></div></div>
+
+  <div class="card"><h2>Last runs</h2><table id="runs"></table></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const pct = v => (v == null ? "–" : v.toFixed(1) + "%");
+let polling = null;
+
+function arrow(a, b, fmt = x => x) {
+  return `${fmt(a)}<span class="arrow">→</span><span class="${b <= a ? "good" : "badtxt"}">${fmt(b)}</span>`;
+}
+
+async function load() {
+  const r = await fetch("api/plan");
+  if (r.status === 503) { $("status").textContent = "the first plan is being computed…"; return false; }
+  const p = await r.json();
+  $("status").textContent = p.job_running ? "job running…" : `published ${p.created_at.replace("T", " ")}`;
+  const labels = {model: "Model forecast", naive: "Seasonal naive", fallback: "Fallback"};
+  $("source").innerHTML = `<span class="badge b-${p.source}">${labels[p.source]}</span>`;
+  $("version").textContent = p.model_version ? `model ${p.model_version}` :
+      (p.source === "naive" ? "the model lost the gate" : "no model used");
+  const f = $("flag");
+  if (p.flagged) {
+    f.style.display = "block";
+    f.innerHTML = `<b>Fallback plan, flagged.</b> ${p.reason}. Tomorrow goes out with last week's orders for the
+      same day (no model). The operations manager is told; the on-call engineer checks the job in the morning.` +
+      (p.drill ? ` <span class="muted">(drill: ${p.drill})</span>` : "");
+  } else f.style.display = "none";
+  const c = p.check;
+  $("late").innerHTML = arrow(c.flat.all, c.plan.all, pct);
+  $("evening").innerHTML = arrow(c.flat.evening, c.plan.evening, pct);
+  $("hours").innerHTML = arrow(c.courier_hours.flat, c.courier_hours.plan);
+
+  $("stores").innerHTML = Object.entries(p.stores).map(([st, s]) => {
+    const hrs = Object.keys(s.need);
+    const rows = hrs.map(h => `<tr><td>${h}:00</td><td>${p.forecast[st][h]}</td><td>${s.need[h]}</td>
+      <td>${s.on_duty[h]}</td></tr>`).join("");
+    const sh = s.shifts.map(x => `<b>${x.count}</b> × ${x.start}:00–${x.end}:00`).join(" · ");
+    return `<div class="card"><h2>Store ${st} · ${s.courier_hours} courier-hours ·
+      late ${pct(c.flat[st])} → ${pct(c.plan[st])}</h2>
+      <table><tr><th>hour</th><th>orders (forecast)</th><th>couriers needed</th><th>on duty</th></tr>
+      ${rows}</table><div class="shifts">Shifts: ${sh}</div></div>`;
+  }).join("");
+
+  $("steps").innerHTML = p.steps.map(s => `<tr><td>${s.step}</td><td class="${s.ok ? "ok" : "ko"}">
+    ${s.ok ? "ok" : "stopped"}</td><td style="text-align:left;white-space:normal">${s.detail}</td></tr>`).join("");
+  $("tests").innerHTML = p.tests.length ? `<tr><th>test</th><th>value</th><th>rule</th><th></th></tr>` +
+    p.tests.map(t => `<tr><td>${t.test}</td><td>${t.value}</td><td>${t.rule}</td>
+    <td class="${t.ok ? "ok" : "ko"}">${t.ok ? "pass" : "fail"}</td></tr>`).join("") :
+    `<tr><td class="muted">no tests ran</td></tr>`;
+  $("gate").innerHTML = p.gate.length ? `<tr><th>group</th><th>naive</th><th>model</th><th></th></tr>` +
+    p.gate.map(g => `<tr><td>${g.group}</td><td>${pct(g.naive)}</td><td>${pct(g.model)}</td>
+    <td class="${g.model_wins ? "ok" : "ko"}">${g.model_wins ? "model wins" : "naive wins"}</td></tr>`).join("") :
+    `<tr><td class="muted">the gate did not run (the job stopped before the forecast)</td></tr>`;
+
+  const runs = await (await fetch("api/runs")).json();
+  $("runs").innerHTML = `<tr><th>when</th><th>source</th><th>flagged</th><th>drill</th><th>reason</th></tr>` +
+    runs.map(x => `<tr><td>${x.created_at.replace("T", " ")}</td><td>${x.source}</td>
+    <td>${x.flagged ? "yes" : "no"}</td><td>${x.drill || ""}</td><td>${x.reason || ""}</td></tr>`).join("");
+  return !p.job_running;
+}
+
+async function loadBacktest() {
+  const b = await (await fetch("api/backtest")).json();
+  $("backtest").innerHTML = `<tr><th>schedule</th><th>late</th><th>lunch</th><th>evening</th><th>S1</th><th>S2</th>
+    <th>S3</th><th>courier-h/day</th><th>peak</th></tr>` + b.rows.map(r =>
+    `<tr class="${r.schedule === b.chosen ? "hl" : ""}"><td>${r.schedule}</td><td>${pct(r.late)}</td>
+    <td>${pct(r.lunch)}</td><td>${pct(r.evening)}</td><td>${pct(r.S1)}</td><td>${pct(r.S2)}</td>
+    <td>${pct(r.S3)}</td><td>${r.courier_hours}</td><td>${r.peak}</td></tr>`).join("");
+  $("btnote").textContent = b.note;
+}
+
+async function run(drill) {
+  document.querySelectorAll("button").forEach(b => b.disabled = true);
+  const r = await fetch("api/run" + (drill ? `?drill=${drill}` : ""), {method: "POST"});
+  if (!r.ok) alertBox((await r.json()).detail);
+  $("status").textContent = "job running…";
+  poll();
+}
+function alertBox(msg) { $("status").textContent = msg; }
+function poll() {
+  clearInterval(polling);
+  polling = setInterval(async () => {
+    const done = await load();
+    if (done) { clearInterval(polling); document.querySelectorAll("button").forEach(b => b.disabled = false); }
+  }, 1500);
+}
+loadBacktest();
+load().then(done => { if (!done) poll(); });
+</script>
+</body>
+</html>
