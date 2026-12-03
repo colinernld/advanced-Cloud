@@ -1,6 +1,6 @@
 # Business case (one page, send it Mon 16 Nov, before session 3)
 
-Group: 8, Members: Ariane Boulet, Teo Desquatreveux, Coline Renauld, Evaluna Barth
+Group: 8, Members: Ariane Boulet, Téo Desquatrevaux, Coline Renauld, Evaluna Barth
 
 One page, short lines, not graded. Keep it at the root of your repository: it stays alive until the oral (the
 session log at the bottom).
@@ -60,10 +60,11 @@ forecast is wrong by half?
 
 | Member | Part owned |
 | --- | --- |
-| ........ | `packaged_app/` |
-| ........ | `docs/BUSINESS.md` |
-| ........ | `docs/ARCHITECTURE.md` and `docs/CLOUD.md` |
-| ........ | `docs/OPERATIONS.md` |
+| ........ | `packaged_app/` (the product and the demo) |
+| Coline Renauld | `docs/BUSINESS.md` |
+| Ariane Boulet | `docs/ARCHITECTURE.md` |
+| Téo Desquatrevaux | `docs/OPERATIONS.md` |
+| Evaluna Barth | `docs/CLOUD.md` |
 
 ---
 

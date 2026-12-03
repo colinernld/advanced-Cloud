@@ -1,6 +1,6 @@
 # Architecture (on localhost)
 
-Owner: ........   Group: 8   Modules picked: hourly order data and data tests (S2) · demand forecast (ML) ·
+Owner: Ariane Boulet   Group: 8   Modules picked: hourly order data and data tests (S2) · demand forecast (ML) ·
 planner checked in the simulation (S3)
 
 ## The product in two sentences

@@ -1,6 +1,6 @@
 # Cloud plan
 
-Owner: ........   Cloud provider: Google Cloud, region europe-west1 (Belgium)
+Owner: Evaluna Barth   Cloud provider: Google Cloud, region europe-west1 (Belgium)
 
 We don't deploy anything: this is the plan we would follow. The curveball: "Your CTO wants Popote in the cloud next
 month with 300 EUR a month. What runs where, what stays off, what is public and what is private?"

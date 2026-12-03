@@ -1,6 +1,6 @@
 # Decisions
 
-Owner: ........
+Owners: shared, each member for the decisions of their part (Business: Coline Renauld · Architecture: Ariane Boulet · Operations: Téo Desquatrevaux · Cloud: Evaluna Barth)
 
 Two parts: **our numbers** first (what you measured), then **one entry per decision** (why you chose it). The
 decisions point at the numbers instead of repeating them. Your lab notebooks give you a start: each one prints your

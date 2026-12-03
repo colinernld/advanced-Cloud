@@ -1,6 +1,6 @@
 # Business case
 
-Owner: ........
+Owner: Coline Renauld
 
 Steps 1 and 2 of the method. Two sources of numbers, never mixed: **[sim]** is the course simulation
 (`world/sim.py`, run by `packaged_app/experiments/courier_schedule_test.py`, 8 days x 5 seeds, about 21,000
