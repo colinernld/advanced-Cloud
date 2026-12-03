@@ -5,40 +5,41 @@ Owner: Téo Desquatrevaux
 Step 7 of the method. What breaks when we're ten times bigger, and who fixes it at 19:05 on a Friday?
 
 The product runs once a day: at night the pipeline copies yesterday's orders, the forecast runs, the plan
-(couriers per store and per hour, then shifts) is published in the Control Room at 20:00 for tomorrow. During the
+(couriers per store and per hour, then shifts) is published on the planner page at 20:00 for tomorrow. During the
 day, the store manager watches the plan against reality.
 
 ## What we watch
 
 | Number | Why it matters | Where we read it | Normal value |
 | --- | --- | --- | --- |
-| Late deliveries (after the promised time), per store and per hour | the business metric (BUSINESS.md) | Control Room, broken promises per zone | under 5% every hour, every store |
-| Forecast error per store and hour (yesterday's forecast against yesterday's orders) | the model's quality | daily report written by the pipeline | about 20% WAPE (backtest: model 20.1%); the bar is the naive, 27.5% |
-| Wait for a free courier at the evening peak | the first sign the evening is understaffed, before lateness | Control Room, Orders panel | under 2 min at 20:00 (today 10.6 min [sim]) |
-| Nightly job: success, finish time, rows loaded per store | the plan depends on it | orchestrator log | success before 19:30, 3 stores present |
+| Late deliveries (after the promised time), per store and per hour | the business metric (BUSINESS.md) | live ops dashboard (in `packaged_app/`: simulated check on the planner page) | under 5% every hour, every store |
+| Forecast error per store and hour (yesterday's forecast against yesterday's orders) | the model's quality | planner page ("The gate") | about 20% WAPE (backtest: model 20.1%); the bar is the naive, 27.5% |
+| Wait for a free courier at the evening peak | the first sign the evening is understaffed, before lateness | live ops dashboard (measured in the simulation experiments, not in the planner page) | under 2 min at 20:00 (today 10.6 min [sim]) |
+| Nightly job: success, finish time, rows loaded per store | the plan depends on it | planner page ("Tonight's job") and `/api/runs` | success before 19:30, 3 stores present |
 | Courier-hours planned per day, and the cost | the guardrail on spending | the published plan | about 350 to 370 per day for 3 stores (today 390) |
-| Plan source (model, naive, fallback) and model version | who made tomorrow's plan | the plan header in the Control Room | "model vX" most days |
+| Plan source (model, naive, fallback) and model version | who made tomorrow's plan | the plan header on the planner page (`/api/plan`) | "model vX" most days |
 
 ## Our promise
 
 - 95% of deliveries arrive before the promised time, in every store and every hour (today 86.8% overall,
   60% at 20:00 [sim]).
-- The plan for tomorrow is in the Control Room at 20:00, 99 days out of 100; the other day, the fallback is
+- The plan for tomorrow is on the planner page at 20:00, 99 days out of 100; the other day, the fallback is
   there at 20:00, flagged.
 
 ## The three likeliest failures (and the drills)
 
 | Failure | How we see it (the alert) | What the customer sees | First action, and who does it |
 | --- | --- | --- | --- |
-| 1. The forecast job fails at night | no new plan at 19:30, the job log shows an error | nothing, if the fallback works | the plan step publishes **last week's schedule for the same day** at 20:00, flagged "fallback" in the Control Room; the on-call engineer reruns the job next morning |
+| 1. The forecast job fails at night | no new plan at 19:30, the job log shows an error | nothing, if the fallback works | the plan step publishes **last week's schedule for the same day** at 20:00, flagged "fallback" on the planner page (orange banner); the on-call engineer reruns the job next morning |
 | 2. Today's orders arrive half (pipeline cut, a store missing) | data test before the forecast: rows per store under 70% of the same day last week, or a store absent | nothing, if the test stops the plan | the test **stops the plan**, the fallback goes out flagged; the data owner checks the source next morning |
-| 3. The forecast is three times the usual (bug, holiday, broken feature) | data test after the forecast: any store above 2x the same day last week | nothing, if stopped; 45+ couriers called in for nothing if not | the plan is held, the operations manager gets a message at 19:30 with both numbers and **approves or rejects** before 20:00; rejected = fallback |
+| 3. The forecast is three times the usual (bug, holiday, broken feature) | data test after the forecast: any store above 2x the same day last week | nothing, if stopped; 45+ couriers called in for nothing if not | the test **stops the plan** and publishes the fallback, flagged with the reason ("held for the operations manager"); the manager checks both numbers and overrides/reruns if the spike is real (in production: an approve/reject prompt at 19:30 before 20:00) |
 
 Two more drills we prepare for the oral:
 
-- **Three couriers at S3 do not show up at 18:00.** The manager sees it in the Control Room: on-duty count
-  below plan, wait for a courier rising. Action: call the on-call pool (planned in the cost), or move a courier
-  from S1, the quietest store [sim]. The plan is not recomputed: it is a staffing problem, not a forecast one.
+- **Three couriers at S3 do not show up at 18:00.** The manager sees it on the store's live ops dashboard (outside
+  the planner, which only plans tomorrow): on-duty count below plan, wait for a courier rising. Action: call the
+  on-call pool (planned in the cost), or move a courier from S1, the quietest store [sim]. The plan is not
+  recomputed: it is a staffing problem, not a forecast one.
 - **A fourth dark store opens with no history.** No forecast is possible. Its plan tomorrow is the average
   profile of the three stores per hour, scaled to its expected size, plus a larger safety margin; it switches to
   the naive after one week of data and to the model after the backtest says so (four weeks).
